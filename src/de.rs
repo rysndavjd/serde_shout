@@ -1,10 +1,7 @@
 #[cfg(feature = "alloc")]
 use alloc::{borrow::Cow, vec::Vec};
-use std::println;
 
-use serde::de::{
-    self, Deserialize, DeserializeSeed, MapAccess, SeqAccess, value::BytesDeserializer,
-};
+use serde::de::{self, Deserialize, DeserializeSeed, MapAccess, value::BytesDeserializer};
 
 use crate::{error::DeError, std::str::from_utf8};
 
@@ -380,11 +377,18 @@ where
         visitor.visit_newtype_struct(self)
     }
 
-    fn deserialize_seq<V>(self, visitor: V) -> Result<V::Value, Self::Error>
+    fn deserialize_seq<V>(self, _visitor: V) -> Result<V::Value, Self::Error>
     where
         V: de::Visitor<'de>,
     {
-        visitor.visit_seq(self)
+        Err(DeError::UnsupportedDeserialization)
+        // if !self.de.parser.is_seq_start(self.de.input[self.de.pos]) {
+        //     return Err(DeError::ValueUnterminatedSequence);
+        // }
+
+        // self.de.pos += 1;
+
+        // visitor.visit_seq(self)
     }
 
     fn deserialize_tuple<V>(self, _: usize, _: V) -> Result<V::Value, Self::Error>
@@ -452,81 +456,85 @@ where
     }
 }
 
-impl<'a, 'de, P> SeqAccess<'de> for &mut ValueDeserializer<'a, 'de, P>
-where
-    P: Parser + Copy,
-{
-    type Error = DeError;
+// impl<'a, 'de, P> SeqAccess<'de> for &mut ValueDeserializer<'a, 'de, P>
+// where
+//     P: Parser + Copy,
+// {
+//     type Error = DeError;
 
-    fn next_element_seed<T>(&mut self, seed: T) -> Result<Option<T::Value>, Self::Error>
-    where
-        T: DeserializeSeed<'de>,
-    {
-        let rest = &self.de.input[self.de.pos..];
+//     fn next_element_seed<T>(&mut self, seed: T) -> Result<Option<T::Value>, Self::Error>
+//     where
+//         T: DeserializeSeed<'de>,
+//     {
+//         let input = self.de.input;
+//         let parser = self.de.parser;
 
-        let mut val_len = 0;
-        let mut val = Vec::new();
-        let mut state = State::Unquoted;
+//         while self.de.pos < input.len() && parser.is_seq_separator(input[self.de.pos]) {
+//             self.de.pos += 1;
+//         }
 
-        while val_len < rest.len() {
-            let c = rest[val_len];
+//         if self.de.pos >= input.len() {
+//             return Err(DeError::ValueUnterminatedSequence);
+//         }
 
-            if c == b'\0' {
-                return Err(DeError::NullByte);
-            }
+//         if parser.is_seq_end(input[self.de.pos]) {
+//             self.de.pos += 1;
+//             return Ok(None);
+//         }
 
-            if c == b'\\' && state != State::SingleQuoted {
-                match rest.get(val_len + 1) {
-                    Some(escaped_char) => {
-                        if *escaped_char == b'\0' {
-                            return Err(DeError::NullByte);
-                        }
-                        val.push(*escaped_char);
-                        val_len += 2;
-                        continue;
-                    }
-                    None => return Err(DeError::ValueDanglingEscape),
-                }
-            }
+//         let start = self.de.pos;
 
-            match state {
-                State::Unquoted => match c {
-                    b'\'' => state = State::SingleQuoted,
-                    b'"' => state = State::DoubleQuoted,
-                    c if self.de.parser.is_seq_separator(c) => break,
-                    _ => val.push(c),
-                },
-                State::SingleQuoted => match c {
-                    b'\'' => state = State::Unquoted,
-                    _ => val.push(c),
-                },
-                State::DoubleQuoted => match c {
-                    b'"' => state = State::Unquoted,
-                    _ => val.push(c),
-                },
-            }
-            val_len += 1;
-        }
+//         while self.de.pos < input.len() {
+//             let c = input[self.de.pos];
 
-        match state {
-            State::SingleQuoted => return Err(DeError::ValueUnterminatedSingleQuote),
-            State::DoubleQuoted => return Err(DeError::ValueUnterminatedDoubleQuote),
-            State::Unquoted => (),
-        }
+//             if let Some(q) = &input.get(self.de.pos..self.de.parser.sequence_quote().len())
+//                 && *q == self.de.parser.sequence_quote()
+//             {
+//                 // Need to look ahead to see quote is quoting the sequence item or just a quote within the item.
+//                 todo!()
+//             } else if parser.is_seq_separator(c) || parser.is_seq_end(c) {
+//                 break;
+//             }
+//             self.de.pos += 1;
+//         }
 
-        self.de.pos += val_len;
+//         let element = &input[start..self.de.pos];
 
-        println!("VAL: {val:?}");
+//         // Deserialize this element.
+//         let mut element_de = ValueDeserializer {
+//             de: &mut Deserializer {
+//                 input: element,
+//                 parser: self.de.parser,
+//                 pos: 0,
+//             },
+//         };
 
-        todo!()
-    }
-}
+//         seed.deserialize(&mut element_de).map(Some)
+//     }
+// }
 
+/// TODO!
+#[derive(Debug)]
 pub struct Deserializer<'a, P> {
     input: &'a [u8],
     parser: P,
     /// Offset into input that has been deserialized.
     pos: usize,
+}
+
+impl<'de, P> Deserializer<'de, P>
+where
+    P: Parser,
+{
+    /// TODO!
+    #[inline]
+    pub fn with_parser(input: &'de [u8], parser: P) -> Self {
+        Deserializer {
+            input,
+            parser,
+            pos: 0,
+        }
+    }
 }
 
 impl<'de, P> de::Deserializer<'de> for &mut Deserializer<'de, P>
@@ -829,25 +837,25 @@ pub trait Parser {
         matches!(c, b' ' | b'\t' | b'\n' | b';')
     }
 
-    #[inline]
-    fn is_seq_separator(&self, c: u8) -> bool {
-        matches!(c, b' ')
-    }
+    // #[inline]
+    // fn is_seq_separator(&self, c: u8) -> bool {
+    //     matches!(c, b' ')
+    // }
 
-    #[inline]
-    fn seq_word_wrapper(&self) -> &'static [u8] {
-        b"'\\''"
-    }
+    // #[inline]
+    // fn sequence_quote(&self) -> &'static [u8] {
+    //     b"'\\''"
+    // }
 
-    #[inline]
-    fn is_seq_start(&self, c: u8) -> bool {
-        matches!(c, b'\'')
-    }
+    // #[inline]
+    // fn is_seq_start(&self, c: u8) -> bool {
+    //     matches!(c, b'\'')
+    // }
 
-    #[inline]
-    fn is_seq_end(&self, c: u8) -> bool {
-        matches!(c, b'\'')
-    }
+    // #[inline]
+    // fn is_seq_end(&self, c: u8) -> bool {
+    //     matches!(c, b'\'')
+    // }
 
     #[inline]
     fn true_repr(&self) -> &'static [u8] {
@@ -921,44 +929,22 @@ pub trait Parser {
 }
 
 #[derive(Debug, Copy, Clone, Default, Hash)]
-struct AllParser;
+pub struct AllParser;
 
 impl Parser for AllParser {}
 
-pub fn from_str<'de, T: Deserialize<'de>>(input: &'de str) -> Result<T, DeError> {
-    from_bytes(input.as_bytes())
+/// TODO!
+pub fn from_str<'de, P: Parser + Copy, T: Deserialize<'de>>(
+    input: &'de str,
+    parser: P,
+) -> Result<T, DeError> {
+    from_bytes(input.as_bytes(), parser)
 }
 
-pub fn from_bytes<'de, T: Deserialize<'de>>(input: &'de [u8]) -> Result<T, DeError> {
-    T::deserialize(&mut Deserializer {
-        parser: AllParser,
-        input,
-        pos: 0,
-    })
-}
-
-#[cfg(test)]
-mod tests {
-
-    use std::{println, string::String};
-
-    use serde::Deserialize;
-
-    use super::*;
-
-    #[test]
-    fn deserialize() {
-        #[derive(Deserialize, Debug)]
-        struct Test {
-            //a: Vec<u8>,
-            a: String,
-        }
-
-        // b"a=''\\''1'\\'' '\\''2'\\'' '\\''3'\\'''"
-        //let b: Test = from_bytes(b"a=('1' '2' '3')").unwrap();
-        //let b: Test = from_bytes(b"a=''\\''1'\\'' '\\''2'\\'' '\\''3'\\'''").unwrap();
-        let b: Test = from_bytes(b"a=121").unwrap();
-
-        println!("{:?}", b);
-    }
+/// TODO!
+pub fn from_bytes<'de, P: Parser + Copy, T: Deserialize<'de>>(
+    input: &'de [u8],
+    parser: P,
+) -> Result<T, DeError> {
+    T::deserialize(&mut Deserializer::with_parser(input, parser))
 }

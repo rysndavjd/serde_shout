@@ -21,7 +21,9 @@ serde_derive = { version = "1.0.228" }
 serde_test = { version = "1.0.177" }
 
 [features]
-default = ["std", "alloc"]
+default = ["std", "ser"]
 std = ["serde/std", "lexical-core/std"]
 alloc = ["serde/alloc", "embedded-io/alloc"]
 no_std = ["dep:embedded-io"]
+ser = []
+de = []
