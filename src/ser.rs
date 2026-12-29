@@ -511,11 +511,6 @@ where
 
     fn serialize_bytes(self, v: &[u8]) -> Result<Self::Ok, Self::Error> {
         if v.is_empty() {
-            if self.in_seq && self.formatter.escape_seq() {
-                self.writer.write_all(b"'\\'''\\''")?;
-            } else {
-                self.writer.write_all(b"''")?;
-            }
             return Ok(());
         }
 
@@ -545,13 +540,7 @@ where
             return Ok(());
         }
 
-        let escape = self.in_seq && self.formatter.escape_seq();
-
-        if escape {
-            self.writer.write_all(b"'\\''")?;
-        } else {
-            self.writer.write_all(b"'")?;
-        }
+        self.writer.write_all(b"'")?;
 
         let mut parts = v.split(|&c| c == b'\'');
         if let Some(first) = parts.next() {
@@ -562,11 +551,7 @@ where
             self.writer.write_all(part)?;
         }
 
-        if escape {
-            self.writer.write_all(b"'\\''")?;
-        } else {
-            self.writer.write_all(b"'")?;
-        }
+        self.writer.write_all(b"'")?;
 
         Ok(())
     }
@@ -930,38 +915,9 @@ pub trait Formatter {
         Ok(())
     }
 
-    /// Whether values that need quoting inside a sequence are wrapped in an
-    /// escaped quote (`'\''`) instead of a plain quote (`'`).
-    ///
-    /// # Example
-    ///
-    /// For the elements `a b` and `c`:
-    ///
-    /// With `true` ([`PosixCompactFormatter`]):
-    ///
-    /// ```text
-    /// list=''\''a b'\'' c'
-    /// ```
-    ///
-    /// With `false` ([`BashCompactFormatter`]):
-    ///
-    /// ```text
-    /// list=('a b' c)
-    /// ```
-    #[inline]
-    fn escape_seq(&self) -> bool {
-        true
-    }
-
     /// Writes the text that opens a sequence, before the first element.
     ///
     /// # Example
-    ///
-    /// With a `'` ([`PosixCompactFormatter`]):
-    ///
-    /// ```text
-    /// list='1 2 3'
-    /// ```
     ///
     /// With a `(` ([`BashCompactFormatter`]):
     ///
@@ -969,34 +925,26 @@ pub trait Formatter {
     /// list=(1 2 3)
     /// ```
     #[inline]
-    fn begin_seq<W>(&mut self, writer: &mut W) -> Result<(), SerError>
+    fn begin_seq<W>(&mut self, _writer: &mut W) -> Result<(), SerError>
     where
         W: ?Sized + Write,
     {
-        writer.write_all(b"'")?;
-        Ok(())
+        Err(SerError::UnsupportedSerialization)
     }
 
     /// Writes the separator between two sequence elements, not before the
     /// first or after the last.
     #[inline]
-    fn split_seq<W>(&mut self, writer: &mut W) -> Result<(), SerError>
+    fn split_seq<W>(&mut self, _writer: &mut W) -> Result<(), SerError>
     where
         W: ?Sized + Write,
     {
-        writer.write_all(b" ")?;
-        Ok(())
+        Err(SerError::UnsupportedSerialization)
     }
 
     /// Writes the text that closes a sequence, after the last element.
     ///
     /// # Example
-    ///
-    /// With a `'` ([`PosixCompactFormatter`]):
-    ///
-    /// ```text
-    /// list='1 2 3'
-    /// ```
     ///
     /// With a `)` ([`BashCompactFormatter`]):
     ///
@@ -1004,12 +952,11 @@ pub trait Formatter {
     /// list=(1 2 3)
     /// ```
     #[inline]
-    fn end_seq<W>(&mut self, writer: &mut W) -> Result<(), SerError>
+    fn end_seq<W>(&mut self, _writer: &mut W) -> Result<(), SerError>
     where
         W: ?Sized + Write,
     {
-        writer.write_all(b"'")?;
-        Ok(())
+        Err(SerError::UnsupportedSerialization)
     }
 
     /// Writes text after the last key value pair.
@@ -1031,7 +978,7 @@ pub trait Formatter {
     }
 }
 
-/// Writes pairs separated by a space, with sequences as a quoted word.
+/// Writes pairs separated by a space.
 ///
 /// Output should be valid in any POSIX shell.
 ///
@@ -1055,16 +1002,20 @@ impl Formatter for PosixCompactFormatter {}
 pub struct BashCompactFormatter;
 
 impl Formatter for BashCompactFormatter {
-    #[inline]
-    fn escape_seq(&self) -> bool {
-        false
-    }
-
     fn begin_seq<W>(&mut self, writer: &mut W) -> Result<(), SerError>
     where
         W: ?Sized + Write,
     {
         writer.write_all(b"(")?;
+        Ok(())
+    }
+
+    #[inline]
+    fn split_seq<W>(&mut self, writer: &mut W) -> Result<(), SerError>
+    where
+        W: ?Sized + Write,
+    {
+        writer.write_all(b" ")?;
         Ok(())
     }
 
@@ -1077,7 +1028,7 @@ impl Formatter for BashCompactFormatter {
     }
 }
 
-/// Writes one pair per line, with sequences as a quoted word.
+/// Writes one pair per line.
 ///
 /// Output should be valid in any POSIX shell.
 ///
@@ -1129,16 +1080,20 @@ impl Formatter for BashPrettyFormatter {
         Ok(())
     }
 
-    #[inline]
-    fn escape_seq(&self) -> bool {
-        false
-    }
-
     fn begin_seq<W>(&mut self, writer: &mut W) -> Result<(), SerError>
     where
         W: ?Sized + Write,
     {
         writer.write_all(b"(")?;
+        Ok(())
+    }
+
+    #[inline]
+    fn split_seq<W>(&mut self, writer: &mut W) -> Result<(), SerError>
+    where
+        W: ?Sized + Write,
+    {
+        writer.write_all(b" ")?;
         Ok(())
     }
 
@@ -1159,7 +1114,7 @@ impl Formatter for BashPrettyFormatter {
     }
 }
 
-/// Writes `export` statement separated by a `;`, with sequences as a quoted word.
+/// Writes `export` statement separated by a `;`.
 ///
 /// ```text
 /// export name=app;export ports='80 443'
@@ -1185,7 +1140,7 @@ impl Formatter for ExportCompactFormatter {
     }
 }
 
-/// Writes one `export` statement per line, with sequences as a quoted word.
+/// Writes one `export` statement per line.
 ///
 /// ```text
 /// export name=app
@@ -1258,7 +1213,7 @@ where
 ///
 /// ```
 /// use std::io::stdout;
-/// use serde_shout::{to_vec, PosixCompactFormatter};
+/// use serde_shout::{to_vec, BashCompactFormatter};
 /// use serde::Serialize;
 ///
 /// #[derive(Serialize)]
@@ -1276,9 +1231,9 @@ where
 ///     version: 2.1,
 /// };
 ///
-/// let output = to_vec(PosixCompactFormatter, &packat).unwrap();
+/// let output = to_vec(BashCompactFormatter, &packat).unwrap();
 ///
-/// assert_eq!(output, b"ipv4='1 1 1 1' service=DNS owner='Cloudflare, Inc.' version=2.1".to_vec())
+/// assert_eq!(output, b"ipv4=(1 1 1 1) service=DNS owner='Cloudflare, Inc.' version=2.1".to_vec())
 /// ```
 #[cfg(feature = "alloc")]
 pub fn to_vec<F, T>(formatter: F, value: &T) -> Result<Vec<u8>, SerError>

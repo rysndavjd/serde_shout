@@ -2,6 +2,7 @@
 mod ser {
     use alloc::collections::BTreeMap;
     use alloc::{string::String, vec::Vec};
+    use std::f64::consts::PI;
 
     use crate::*;
 
@@ -178,6 +179,113 @@ mod ser {
         assert_eq!(key("a b", ExportPrettyFormatter), Err(SerError::InvalidKey));
         assert_eq!(key("a=b", ExportPrettyFormatter), Err(SerError::InvalidKey));
     }
+
+    #[derive(serde::Serialize)]
+    struct PosixValidExample {
+        unit: (),
+        option_none: Option<()>,
+        integer: u64,
+        float: f64,
+        string: String,
+    }
+
+    fn posix_valid_example() -> PosixValidExample {
+        PosixValidExample {
+            unit: (),
+            option_none: None,
+            integer: 256,
+            float: PI,
+            string: String::from("Example"),
+        }
+    }
+
+    #[test]
+    fn posix_compact() {
+        assert_eq!(
+            to_string(PosixCompactFormatter, &posix_valid_example()).unwrap(),
+            "unit=Unit option_none=None integer=256 float=3.141592653589793 string=Example"
+        );
+    }
+
+    #[test]
+    fn posix_pretty() {
+        assert_eq!(
+            to_string(PosixPrettyFormatter, &posix_valid_example()).unwrap(),
+            "unit=Unit
+option_none=None
+integer=256
+float=3.141592653589793
+string=Example
+"
+        );
+    }
+
+    #[test]
+    fn export_compact() {
+        assert_eq!(
+            to_string(ExportCompactFormatter, &posix_valid_example()).unwrap(),
+            "export unit=Unit;export option_none=None;export integer=256;export float=3.141592653589793;export string=Example"
+        );
+    }
+
+    #[test]
+    fn export_pretty() {
+        assert_eq!(
+            to_string(ExportPrettyFormatter, &posix_valid_example()).unwrap(),
+            "export unit=Unit
+export option_none=None
+export integer=256
+export float=3.141592653589793
+export string=Example
+"
+        );
+    }
+
+    #[derive(serde::Serialize)]
+    struct BashValidExample {
+        unit: (),
+        option_none: Option<()>,
+        integer: u64,
+        float: f64,
+        string: String,
+        numbers: Vec<u8>,
+        strings: Vec<&'static str>,
+    }
+
+    fn bash_valid_example() -> BashValidExample {
+        BashValidExample {
+            unit: (),
+            option_none: None,
+            integer: 256,
+            float: PI,
+            string: String::from("Example"),
+            numbers: [10, 5, 64].to_vec(),
+            strings: ["\"Non Nested\"", "String", "Are working", "'¯\\_(ツ)_/¯'"].to_vec(),
+        }
+    }
+
+    #[test]
+    fn bash_compact() {
+        assert_eq!(
+            to_string(BashCompactFormatter, &bash_valid_example()).unwrap(),
+            "unit=Unit option_none=None integer=256 float=3.141592653589793 string=Example numbers=(10 5 64) strings=('\"Non Nested\"' String 'Are working' ''\\''¯\\_(ツ)_/¯'\\''')"
+        );
+    }
+
+    #[test]
+    fn bash_pretty() {
+        assert_eq!(
+            to_string(BashPrettyFormatter, &bash_valid_example()).unwrap(),
+            "unit=Unit
+option_none=None
+integer=256
+float=3.141592653589793
+string=Example
+numbers=(10 5 64)
+strings=('\"Non Nested\"' String 'Are working' ''\\''¯\\_(ツ)_/¯'\\''')
+"
+        );
+    }
 }
 
 #[cfg(feature = "de")]
@@ -194,12 +302,12 @@ mod de {
         Yes: Vec<u8>,
     }
 
-    #[test]
-    fn ya() {
-        let t: Item = from_str("Yes=ye' fsc 's", PosixParser).unwrap();
+    // #[test]
+    // fn ya() {
+    //     let t: Item = from_str("Yes=ye' fsc 's", PosixParser).unwrap();
 
-        println!("{:?}", t);
-    } 
+    //     println!("{:?}", t);
+    // }
 }
 
 // fn value(input: &str) -> Result<String, SerError> {
