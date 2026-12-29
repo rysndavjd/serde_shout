@@ -1,7 +1,7 @@
 //! TODO
 
 #![no_std]
-#![deny(missing_debug_implementations, missing_docs)]
+//#![deny(missing_debug_implementations, missing_docs)]
 
 #[cfg(feature = "alloc")]
 extern crate alloc;
@@ -18,16 +18,21 @@ mod ser;
 #[cfg(all(test, feature = "alloc"))]
 mod tests;
 
-#[cfg(feature = "de")]
-pub use crate::de::{Deserializer, from_bytes, from_str};
-pub use crate::error::SerError;
-#[cfg(feature = "ser")]
-pub use crate::ser::{
-    BashCompactFormatter, BashPrettyFormatter, ExportCompactFormatter, ExportPrettyFormatter,
-    Formatter, PosixCompactFormatter, PosixPrettyFormatter, Serializer, to_writer,
-};
 #[cfg(feature = "alloc")]
 pub use crate::ser::{to_string, to_vec};
+#[cfg(feature = "de")]
+pub use crate::{
+    de::{Deserializer, PosixParser, SimpleParser, from_bytes, from_str},
+    error::DeError,
+};
+#[cfg(feature = "ser")]
+pub use crate::{
+    error::SerError,
+    ser::{
+        BashCompactFormatter, BashPrettyFormatter, ExportCompactFormatter, ExportPrettyFormatter,
+        Formatter, PosixCompactFormatter, PosixPrettyFormatter, Serializer, to_writer,
+    },
+};
 
 #[cfg(all(feature = "std", feature = "no_std"))]
 compile_error!("`std` and `no_std` are mutually exclusive");

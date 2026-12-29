@@ -79,7 +79,9 @@ pub enum DeError {
     ValueNotF64,
     ValueNotChar,
     EmptyString,
+    // Key is empty.
     EmptyKey,
+    /// Key started with `[0-9]`.
     KeyStartsWithDigit,
     /// Key contained a character outside `[A-Za-z0-9_]`.
     InvalidKey,
@@ -90,6 +92,9 @@ pub enum DeError {
     InvalidUtf8,
     /// The underlying writer returned an IO error.
     IoError,
+    /// Parser specific error. This will change in future to allow parsers to output
+    /// what the error actual is instead of just outputing this generic error.
+    ParserError,
     #[cfg(not(feature = "alloc"))]
     /// Allocation is required to deserialize the given value.
     AllocationRequired,
@@ -175,6 +180,9 @@ impl fmt::Display for DeError {
             }
             DeError::IoError => {
                 write!(f, "the underlying writer returned an IO error")
+            }
+            DeError::ParserError => {
+                write!(f, "Parser used had an error.")
             }
             #[cfg(not(feature = "alloc"))]
             DeError::AllocationRequired => {
