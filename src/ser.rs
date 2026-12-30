@@ -1197,11 +1197,11 @@ impl Formatter for ExportPrettyFormatter {
 ///
 /// to_writer(stdout(), &error, PosixPrettyFormatter);
 /// ```
-pub fn to_writer<W, F, T>(writer: W, value: &T, formatter: F) -> Result<(), SerError>
+pub fn to_writer<W, T, F>(writer: W, value: &T, formatter: F) -> Result<(), SerError>
 where
     W: Write,
-    F: Formatter,
     T: ?Sized + Serialize,
+    F: Formatter,
 {
     let mut ser = Serializer::with_formatter(writer, formatter);
     value.serialize(&mut ser)
@@ -1236,10 +1236,10 @@ where
 /// assert_eq!(output, b"ipv4=(1 1 1 1) service=DNS owner='Cloudflare, Inc.' version=2.1".to_vec())
 /// ```
 #[cfg(feature = "alloc")]
-pub fn to_vec<F, T>(value: &T, formatter: F) -> Result<Vec<u8>, SerError>
+pub fn to_vec<T, F>(value: &T, formatter: F) -> Result<Vec<u8>, SerError>
 where
-    F: Formatter,
     T: ?Sized + Serialize,
+    F: Formatter,
 {
     let mut writer = Vec::new();
     to_writer(&mut writer, value, formatter)?;
@@ -1271,10 +1271,10 @@ where
 /// assert_eq!(output, String::from("path=/dev/sda\nsize=500000000000\n"))
 /// ```
 #[cfg(feature = "alloc")]
-pub fn to_string<F, T>(value: &T, formatter: F) -> Result<String, SerError>
+pub fn to_string<T, F>(value: &T, formatter: F) -> Result<String, SerError>
 where
-    F: Formatter,
     T: ?Sized + Serialize,
+    F: Formatter,
 {
     let vec = to_vec(value, formatter)?;
     String::from_utf8(vec).map_err(|_| SerError::InvalidUtf8)

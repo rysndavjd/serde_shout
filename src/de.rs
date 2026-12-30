@@ -8,7 +8,10 @@ use serde::de::{
 use crate::{error::DeError, std::str::from_utf8};
 
 #[derive(Debug)]
-struct ValueDeserializer<'a, 'de, P> {
+struct ValueDeserializer<'a, 'de, P>
+where
+    P: Parser,
+{
     de: &'a mut Deserializer<'de, P>,
 }
 
@@ -322,7 +325,10 @@ where
 
 /// TODO!
 #[derive(Debug)]
-pub struct Deserializer<'a, P> {
+pub struct Deserializer<'a, P>
+where
+    P: Parser,
+{
     input: &'a [u8],
     parser: P,
     /// Offset into input that has been deserialized.
@@ -572,7 +578,10 @@ where
     }
 }
 
-struct VarMapAccess<'a, 'de, P: Parser> {
+struct VarMapAccess<'a, 'de, P>
+where
+    P: Parser,
+{
     de: &'a mut Deserializer<'de, P>,
     /// Offset of '=' relative to the current pair.
     equal_pos: usize,
@@ -646,7 +655,10 @@ pub trait Parser {
     }
 
     #[cfg(not(feature = "alloc"))]
-    fn parse_value<'a, P: Parser>(de: &mut Deserializer<'a, P>) -> Result<&'a [u8], DeError> {
+    fn parse_value<'a, P>(de: &mut Deserializer<'a, P>) -> Result<&'a [u8], DeError>
+    where
+        P: Parser,
+    {
         let rest = &de.input[de.pos..];
 
         let mut val_len: usize = 0;
@@ -676,7 +688,10 @@ pub trait Parser {
     }
 
     #[cfg(feature = "alloc")]
-    fn parse_value<'a, P: Parser>(de: &mut Deserializer<'a, P>) -> Result<Cow<'a, [u8]>, DeError> {
+    fn parse_value<'a, P>(de: &mut Deserializer<'a, P>) -> Result<Cow<'a, [u8]>, DeError>
+    where
+        P: Parser,
+    {
         let rest = &de.input[de.pos..];
 
         let mut val_len: usize = 0;
@@ -706,7 +721,10 @@ pub trait Parser {
     }
 
     #[cfg(not(feature = "alloc"))]
-    fn parse_seq<'a, P: Parser>(_de: &mut Deserializer<'a, P>) -> Result<(), DeError> {
+    fn parse_seq<'a, P>(_de: &mut Deserializer<'a, P>) -> Result<(), DeError>
+    where
+        P: Parser,
+    {
         Err(DeError::UnsupportedDeserialization)
     }
 
@@ -723,7 +741,10 @@ pub trait Parser {
     }
 
     #[cfg(feature = "alloc")]
-    fn validate_seq<'a, P: Parser>(_de: &mut Deserializer<'a, P>) -> Result<(), DeError> {
+    fn validate_seq<'a, P>(_de: &mut Deserializer<'a, P>) -> Result<(), DeError>
+    where
+        P: Parser,
+    {
         Err(DeError::UnsupportedDeserialization)
     }
 
@@ -845,7 +866,10 @@ impl Parser for PosixParser {
     /// For when allocation is not available we still validate given string to
     /// ensure we do not split values incorrectly for values that are valid.
     #[cfg(not(feature = "alloc"))]
-    fn parse_value<'a, P: Parser>(de: &mut Deserializer<'a, P>) -> Result<&'a [u8], DeError> {
+    fn parse_value<'a, P>(de: &mut Deserializer<'a, P>) -> Result<&'a [u8], DeError>
+    where
+        P: Parser,
+    {
         let rest = &de.input[de.pos..];
 
         let mut val_len = 0;
@@ -914,7 +938,10 @@ impl Parser for PosixParser {
     }
 
     #[cfg(feature = "alloc")]
-    fn parse_value<'a, P: Parser>(de: &mut Deserializer<'a, P>) -> Result<Cow<'a, [u8]>, DeError> {
+    fn parse_value<'a, P>(de: &mut Deserializer<'a, P>) -> Result<Cow<'a, [u8]>, DeError>
+    where
+        P: Parser,
+    {
         let rest = &de.input[de.pos..];
 
         let mut val_len = 0;
@@ -1012,7 +1039,10 @@ impl Parser for BashParser {
     /// For when allocation is not available we still validate given string to
     /// ensure we do not split values incorrectly for values that are valid.
     #[cfg(not(feature = "alloc"))]
-    fn parse_value<'a, P: Parser>(de: &mut Deserializer<'a, P>) -> Result<&'a [u8], DeError> {
+    fn parse_value<'a, P>(de: &mut Deserializer<'a, P>) -> Result<&'a [u8], DeError>
+    where
+        P: Parser,
+    {
         let rest = &de.input[de.pos..];
 
         let mut val_len = 0;
@@ -1081,7 +1111,10 @@ impl Parser for BashParser {
     }
 
     #[cfg(feature = "alloc")]
-    fn parse_value<'a, P: Parser>(de: &mut Deserializer<'a, P>) -> Result<Cow<'a, [u8]>, DeError> {
+    fn parse_value<'a, P>(de: &mut Deserializer<'a, P>) -> Result<Cow<'a, [u8]>, DeError>
+    where
+        P: Parser,
+    {
         let rest = &de.input[de.pos..];
 
         let mut val_len = 0;
@@ -1171,7 +1204,10 @@ impl Parser for BashParser {
     }
 
     #[cfg(not(feature = "alloc"))]
-    fn validate_seq<'a, P: Parser>(_de: &mut Deserializer<'a, P>) -> Result<(), DeError> {
+    fn validate_seq<'a, P>(_de: &mut Deserializer<'a, P>) -> Result<(), DeError>
+    where
+        P: Parser,
+    {
         Err(DeError::UnsupportedDeserialization)
     }
 
@@ -1188,7 +1224,10 @@ impl Parser for BashParser {
     }
 
     #[cfg(feature = "alloc")]
-    fn validate_seq<'a, P: Parser>(_de: &mut Deserializer<'a, P>) -> Result<(), DeError> {
+    fn validate_seq<'a, P>(_de: &mut Deserializer<'a, P>) -> Result<(), DeError>
+    where
+        P: Parser,
+    {
         todo!()
     }
 
@@ -1206,17 +1245,19 @@ impl Parser for BashParser {
 }
 
 /// Deserialize type `T` using parser `P` from string slice.
-pub fn from_str<'de, P: Parser, T: Deserialize<'de>>(
-    input: &'de str,
-    parser: P,
-) -> Result<T, DeError> {
+pub fn from_str<'de, T, P>(input: &'de str, parser: P) -> Result<T, DeError>
+where
+    T: Deserialize<'de>,
+    P: Parser,
+{
     from_bytes(input.as_bytes(), parser)
 }
 
 /// Deserialize type `T` using parser `P` from bytes slice.
-pub fn from_bytes<'de, P: Parser, T: Deserialize<'de>>(
-    input: &'de [u8],
-    parser: P,
-) -> Result<T, DeError> {
+pub fn from_bytes<'de, T, P>(input: &'de [u8], parser: P) -> Result<T, DeError>
+where
+    T: Deserialize<'de>,
+    P: Parser,
+{
     T::deserialize(&mut Deserializer::with_parser(input, parser))
 }
