@@ -22,7 +22,7 @@ mod tests;
 pub use crate::ser::{to_string, to_vec};
 #[cfg(feature = "de")]
 pub use crate::{
-    de::{Deserializer, PosixParser, SimpleParser, from_bytes, from_str},
+    de::{BashParser, Deserializer, PosixParser, SimpleParser, from_bytes, from_str},
     error::DeError,
 };
 #[cfg(feature = "ser")]

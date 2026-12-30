@@ -236,6 +236,7 @@ where
     where
         V: de::Visitor<'de>,
     {
+        P::validate_seq(self.de)?;
         visitor.visit_seq(self)
     }
 
@@ -315,13 +316,7 @@ where
     where
         T: DeserializeSeed<'de>,
     {
-        let mut val_de = match P::parse_seq_element(self.de)? {
-            Some(de) => de,
-            None => return Ok(None),
-        };
-
-        seed.deserialize(&mut ValueDeserializer { de: &mut val_de })
-            .map(Some)
+        P::parse_seq_element(self.de, seed)
     }
 }
 
@@ -711,16 +706,36 @@ pub trait Parser {
     }
 
     #[cfg(not(feature = "alloc"))]
-    fn parse_seq_element<'a, P: Parser>(
-        de: &mut Deserializer<'a, P>,
-    ) -> Result<Option<Deserializer<'a, P>>, DeError> {
+    fn parse_seq<'a, P: Parser>(_de: &mut Deserializer<'a, P>) -> Result<(), DeError> {
+        Err(DeError::UnsupportedDeserialization)
+    }
+
+    #[cfg(not(feature = "alloc"))]
+    fn parse_seq_element<'a, T, P>(
+        _de: &mut Deserializer<'a, P>,
+        _seed: T,
+    ) -> Result<Option<T::Value>, DeError>
+    where
+        T: DeserializeSeed<'a>,
+        P: Parser,
+    {
         Err(DeError::UnsupportedDeserialization)
     }
 
     #[cfg(feature = "alloc")]
-    fn parse_seq_element<'a, P: Parser>(
-        de: &mut Deserializer<'a, P>,
-    ) -> Result<Option<Deserializer<'a, P>>, DeError> {
+    fn validate_seq<'a, P: Parser>(_de: &mut Deserializer<'a, P>) -> Result<(), DeError> {
+        Err(DeError::UnsupportedDeserialization)
+    }
+
+    #[cfg(feature = "alloc")]
+    fn parse_seq_element<'a, T, P>(
+        _de: &mut Deserializer<'a, P>,
+        _seed: T,
+    ) -> Result<Option<T::Value>, DeError>
+    where
+        T: DeserializeSeed<'a>,
+        P: Parser,
+    {
         Err(DeError::UnsupportedDeserialization)
     }
 
@@ -814,10 +829,6 @@ pub struct SimpleParser;
 
 impl Parser for SimpleParser {}
 
-/// TODO!
-#[derive(Debug, Copy, Clone, Default, Hash)]
-pub struct PosixParser;
-
 #[derive(Debug, Copy, Clone, Eq, PartialEq, Ord, PartialOrd, Default)]
 enum State {
     #[default]
@@ -825,6 +836,10 @@ enum State {
     SingleQuoted,
     DoubleQuoted,
 }
+
+/// TODO!
+#[derive(Debug, Copy, Clone, Default, Hash)]
+pub struct PosixParser;
 
 impl Parser for PosixParser {
     /// For when allocation is not available we still validate given string to
@@ -986,6 +1001,207 @@ impl Parser for PosixParser {
             Some(v) => Cow::Owned(v),
             None => Cow::Borrowed(&rest[..val_len]),
         })
+    }
+}
+
+/// TODO!
+#[derive(Debug, Copy, Clone, Default, Hash)]
+pub struct BashParser;
+
+impl Parser for BashParser {
+    /// For when allocation is not available we still validate given string to
+    /// ensure we do not split values incorrectly for values that are valid.
+    #[cfg(not(feature = "alloc"))]
+    fn parse_value<'a, P: Parser>(de: &mut Deserializer<'a, P>) -> Result<&'a [u8], DeError> {
+        let rest = &de.input[de.pos..];
+
+        let mut val_len = 0;
+        let mut borrow = true;
+        let mut state = State::Unquoted;
+        let mut iter = rest.iter().copied();
+
+        while let Some(c) = iter.next() {
+            if c == b'\0' {
+                return Err(DeError::NullByte);
+            }
+
+            if c == b'\\' && state != State::SingleQuoted {
+                match iter.next() {
+                    Some(escaped_char) => {
+                        if escaped_char == b'\0' {
+                            return Err(DeError::NullByte);
+                        }
+                        borrow = false;
+                        val_len += 2;
+                        continue;
+                    }
+                    None => return Err(DeError::ValueDanglingEscape),
+                }
+            }
+
+            match state {
+                State::Unquoted => match c {
+                    b'\'' => {
+                        borrow = false;
+                        state = State::SingleQuoted;
+                    }
+                    b'"' => {
+                        borrow = false;
+                        state = State::DoubleQuoted;
+                    }
+                    c if de.parser.is_pair_separator(c) => break,
+                    _ => (),
+                },
+                State::SingleQuoted => {
+                    if c == b'\'' {
+                        state = State::Unquoted;
+                    }
+                }
+                State::DoubleQuoted => {
+                    if c == b'"' {
+                        state = State::Unquoted;
+                    }
+                }
+            }
+            val_len += 1;
+        }
+
+        match state {
+            State::SingleQuoted => return Err(DeError::ValueUnterminatedSingleQuote),
+            State::DoubleQuoted => return Err(DeError::ValueUnterminatedDoubleQuote),
+            State::Unquoted => (),
+        }
+
+        de.pos += val_len;
+
+        if borrow {
+            return Ok(&rest[..val_len]);
+        }
+        Err(DeError::AllocationRequired)
+    }
+
+    #[cfg(feature = "alloc")]
+    fn parse_value<'a, P: Parser>(de: &mut Deserializer<'a, P>) -> Result<Cow<'a, [u8]>, DeError> {
+        let rest = &de.input[de.pos..];
+
+        let mut val_len = 0;
+        let mut val: Option<Vec<u8>> = None;
+        let mut state = State::Unquoted;
+        let mut iter = rest.iter().copied();
+
+        while let Some(c) = iter.next() {
+            if c == b'\0' {
+                return Err(DeError::NullByte);
+            }
+
+            if c == b'\\' && state != State::SingleQuoted {
+                match iter.next() {
+                    Some(escaped_char) => {
+                        if escaped_char == b'\0' {
+                            return Err(DeError::NullByte);
+                        }
+                        let v = val.get_or_insert_with(|| rest[..val_len].to_vec());
+                        match escaped_char {
+                            // Line continuation, drop both bytes.
+                            b'\n' => (),
+                            b'$' | b'`' | b'"' | b'\\' => v.push(escaped_char),
+                            _ => {
+                                // Inside "", the backslash is literal here.
+                                if state == State::DoubleQuoted {
+                                    v.push(b'\\');
+                                }
+                                v.push(escaped_char);
+                            }
+                        }
+
+                        val_len += 2;
+                        continue;
+                    }
+                    None => return Err(DeError::ValueDanglingEscape),
+                }
+            }
+
+            match state {
+                State::Unquoted => match c {
+                    b'\'' => {
+                        val.get_or_insert_with(|| rest[..val_len].to_vec());
+                        state = State::SingleQuoted;
+                    }
+                    b'"' => {
+                        val.get_or_insert_with(|| rest[..val_len].to_vec());
+                        state = State::DoubleQuoted;
+                    }
+                    c if de.parser.is_pair_separator(c) => break,
+                    _ => {
+                        if let Some(v) = val.as_mut() {
+                            v.push(c);
+                        }
+                    }
+                },
+                State::SingleQuoted => match c {
+                    b'\'' => state = State::Unquoted,
+                    _ => val
+                        .as_mut()
+                        .expect("INVARIANT: val should be initialized in `State::Unquoted`")
+                        .push(c),
+                },
+                State::DoubleQuoted => match c {
+                    b'"' => state = State::Unquoted,
+                    _ => val
+                        .as_mut()
+                        .expect("INVARIANT: val should be initialized in `State::Unquoted`")
+                        .push(c),
+                },
+            }
+            val_len += 1;
+        }
+
+        match state {
+            State::SingleQuoted => return Err(DeError::ValueUnterminatedSingleQuote),
+            State::DoubleQuoted => return Err(DeError::ValueUnterminatedDoubleQuote),
+            State::Unquoted => (),
+        }
+
+        de.pos += val_len;
+
+        Ok(match val {
+            Some(v) => Cow::Owned(v),
+            None => Cow::Borrowed(&rest[..val_len]),
+        })
+    }
+
+    #[cfg(not(feature = "alloc"))]
+    fn validate_seq<'a, P: Parser>(_de: &mut Deserializer<'a, P>) -> Result<(), DeError> {
+        Err(DeError::UnsupportedDeserialization)
+    }
+
+    #[cfg(not(feature = "alloc"))]
+    fn parse_seq_element<'a, T, P>(
+        _de: &mut Deserializer<'a, P>,
+        _seed: T,
+    ) -> Result<Option<T::Value>, DeError>
+    where
+        T: DeserializeSeed<'a>,
+        P: Parser,
+    {
+        Err(DeError::UnsupportedDeserialization)
+    }
+
+    #[cfg(feature = "alloc")]
+    fn validate_seq<'a, P: Parser>(_de: &mut Deserializer<'a, P>) -> Result<(), DeError> {
+        todo!()
+    }
+
+    #[cfg(feature = "alloc")]
+    fn parse_seq_element<'a, T, P>(
+        _de: &mut Deserializer<'a, P>,
+        _seed: T,
+    ) -> Result<Option<T::Value>, DeError>
+    where
+        T: DeserializeSeed<'a>,
+        P: Parser,
+    {
+        todo!()
     }
 }
 

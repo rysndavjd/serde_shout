@@ -1195,9 +1195,9 @@ impl Formatter for ExportPrettyFormatter {
 ///     code: 1,
 /// };
 ///
-/// to_writer(stdout(), PosixPrettyFormatter, &error);
+/// to_writer(stdout(), &error, PosixPrettyFormatter);
 /// ```
-pub fn to_writer<W, F, T>(writer: W, formatter: F, value: &T) -> Result<(), SerError>
+pub fn to_writer<W, F, T>(writer: W, value: &T, formatter: F) -> Result<(), SerError>
 where
     W: Write,
     F: Formatter,
@@ -1231,18 +1231,18 @@ where
 ///     version: 2.1,
 /// };
 ///
-/// let output = to_vec(BashCompactFormatter, &packat).unwrap();
+/// let output = to_vec(&packat, BashCompactFormatter).unwrap();
 ///
 /// assert_eq!(output, b"ipv4=(1 1 1 1) service=DNS owner='Cloudflare, Inc.' version=2.1".to_vec())
 /// ```
 #[cfg(feature = "alloc")]
-pub fn to_vec<F, T>(formatter: F, value: &T) -> Result<Vec<u8>, SerError>
+pub fn to_vec<F, T>(value: &T, formatter: F) -> Result<Vec<u8>, SerError>
 where
     F: Formatter,
     T: ?Sized + Serialize,
 {
     let mut writer = Vec::new();
-    to_writer(&mut writer, formatter, value)?;
+    to_writer(&mut writer, value, formatter)?;
     Ok(writer)
 }
 
@@ -1266,16 +1266,16 @@ where
 ///     size: 500000000000
 /// };
 ///
-/// let output = to_string(BashPrettyFormatter, &dev).unwrap();
+/// let output = to_string(&dev, BashPrettyFormatter).unwrap();
 ///
 /// assert_eq!(output, String::from("path=/dev/sda\nsize=500000000000\n"))
 /// ```
 #[cfg(feature = "alloc")]
-pub fn to_string<F, T>(formatter: F, value: &T) -> Result<String, SerError>
+pub fn to_string<F, T>(value: &T, formatter: F) -> Result<String, SerError>
 where
     F: Formatter,
     T: ?Sized + Serialize,
 {
-    let vec = to_vec(formatter, value)?;
+    let vec = to_vec(value, formatter)?;
     String::from_utf8(vec).map_err(|_| SerError::InvalidUtf8)
 }
