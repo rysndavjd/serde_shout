@@ -16,7 +16,11 @@ use crate::{error::SerError, std::num::FpCategory};
 /// - is not empty
 ///
 /// [POSIX specification](https://pubs.opengroup.org/onlinepubs/9799919799/basedefs/V1_chap03.html#tag_03_3.216)
-struct MapKeySerializer<'a, W: 'a, F: Formatter> {
+struct MapKeySerializer<'a, W: 'a, F: Formatter>
+where
+    W: Write,
+    F: Formatter,
+{
     ser: &'a mut Serializer<W, F>,
 }
 
@@ -217,7 +221,11 @@ where
 }
 
 #[derive(Debug)]
-pub struct Compound<'a, W: 'a, F: Formatter> {
+pub struct Compound<'a, W: 'a, F: Formatter>
+where
+    W: Write,
+    F: Formatter,
+{
     ser: &'a mut Serializer<W, F>,
     first: bool,
 }
@@ -355,7 +363,11 @@ where
 ///
 /// [POSIX specification](https://pubs.opengroup.org/onlinepubs/9799919799/utilities/V3_chap02.html)
 #[derive(Debug)]
-pub struct Serializer<W, F> {
+pub struct Serializer<W, F>
+where
+    W: Write,
+    F: Formatter,
+{
     writer: W,
     formatter: F,
     in_seq: bool,
