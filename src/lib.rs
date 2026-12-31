@@ -15,10 +15,10 @@ mod de;
 mod error;
 #[cfg(feature = "ser")]
 mod ser;
-#[cfg(all(test, feature = "alloc"))]
+#[cfg(test)]
 mod tests;
 
-#[cfg(feature = "alloc")]
+#[cfg(all(feature = "ser", feature = "alloc"))]
 pub use crate::ser::{to_string, to_vec};
 #[cfg(feature = "de")]
 pub use crate::{

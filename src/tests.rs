@@ -1,3 +1,5 @@
+extern crate alloc;
+
 use alloc::collections::BTreeMap;
 use alloc::{string::String, vec::Vec};
 
@@ -6,7 +8,9 @@ use crate::*;
 fn key<F: Formatter>(k: &str, formatter: F) -> Result<String, SerError> {
     let mut map = BTreeMap::new();
     map.insert(k, "Value");
-    to_string(&map, formatter)
+    let mut buf = String::new();
+    to_writer(unsafe { buf.as_mut_vec() }, &map, formatter)?;
+    Ok(buf)
 }
 
 #[test]
@@ -178,7 +182,7 @@ fn key_invalid() {
 }
 
 #[derive(serde::Deserialize, serde::Serialize)]
-struct PosixExample {
+struct Example {
     unit: (),
     option_none: Option<()>,
     integer: u64,
@@ -189,17 +193,43 @@ struct PosixExample {
 #[test]
 fn ser_de_posix() {
     let valid = "unit=Unit option_none=None integer=256 float=3.141592653589793 string=Example";
-    let raw_input =
-        "unit='Unit' option_none=N'on'e integer=256 float=3.141592653589793 string='Exam'\"pl\"e";
+    let original = "#Unit variable kinda useless\n unit=Unit option_none=None # A integer\n integer=256 # Pie \nfloat=3.141592653589793 string=Example";
 
-    let de: PosixExample = from_str(raw_input, PosixParser).unwrap();
-    let ser = to_string(&de, PosixCompactFormatter).unwrap();
+    let de: Example = from_str(original, PosixParser).unwrap();
+    let mut buf = String::new();
+    to_writer(unsafe { buf.as_mut_vec() }, &de, PosixCompactFormatter).unwrap();
 
-    assert_eq!(valid, ser)
+    assert_eq!(valid, buf)
 }
 
+#[cfg(feature = "alloc")]
+#[test]
+fn ser_de_posix_alloc() {
+    let valid = "unit=Unit option_none=None integer=256 float=3.141592653589793 string=Example";
+    let original = "#Unit variable kinda useless\n unit='Unit' option_none=N'on'e # A integer\n integer=256 # Pie \nfloat=3.141592653589793 string='Exam'\"pl\"e";
+
+    let de: Example = from_str(original, PosixParser).unwrap();
+    let mut buf = String::new();
+    to_writer(unsafe { buf.as_mut_vec() }, &de, PosixCompactFormatter).unwrap();
+
+    assert_eq!(valid, buf)
+}
+
+#[test]
+fn ser_de_bash() {
+    let valid = "unit=Unit option_none=None integer=256 float=3.141592653589793 string=Example";
+    let original = "#Unit variable kinda useless\n unit=Unit option_none=None # A integer\n integer=256 # Pie \nfloat=3.141592653589793 string=Example";
+
+    let de: Example = from_str(original, BashParser).unwrap();
+    let mut buf = String::new();
+    to_writer(unsafe { buf.as_mut_vec() }, &de, BashCompactFormatter).unwrap();
+
+    assert_eq!(valid, buf)
+}
+
+#[cfg(feature = "alloc")]
 #[derive(serde::Serialize, serde::Deserialize)]
-struct BashExample {
+struct BashArrayExample {
     unit: (),
     option_none: Option<()>,
     integer: u64,
@@ -207,14 +237,18 @@ struct BashExample {
     string: String,
     numbers: Vec<u8>,
     strings: Vec<String>,
+    array: [u8; 4],
 }
 
+#[cfg(feature = "alloc")]
 #[test]
-fn ser_de_bash() {
-    let original = "#unit=Unit\n option_none=None integer=256 float=3.141592653589793 string=Example numbers=(10 5 64) strings=('\"Non Nested\"' String 'Are working' ''\\''¯\\_(ツ)_/¯'\\''')";
+fn ser_de_bash_alloc() {
+    let valid = "unit=Unit option_none=None integer=256 float=3.141592653589793 string=Example numbers=(10 5 64) strings=('\"Non Nested\"' String 'Are working' ''\\''¯\\_(ツ)_/¯'\\''') array=(1 2 3 4)";
+    let original = "#Unit variable kinda useless\n unit='Unit' option_none=N'on'e # A integer\n integer=256 # Pie \nfloat=3.141592653589793 string='Exam'\"pl\"e #Numbers with inbetween comment\nnumbers=(10 \n#67\n 5 64) strings=('\"Non Nested\"' #Comment\nString 'Are working' ''\\''¯\\_(ツ)_/¯'\\''') array=(1 2 3 4)";
 
-    let de: BashExample = from_str(original, BashParser).unwrap();
-    let ser = to_string(&de, BashCompactFormatter).unwrap();
+    let de: BashArrayExample = from_str(original, BashParser).unwrap();
+    let mut buf = String::new();
+    to_writer(unsafe { buf.as_mut_vec() }, &de, BashCompactFormatter).unwrap();
 
-    assert_eq!(original, ser)
+    assert_eq!(valid, buf)
 }
