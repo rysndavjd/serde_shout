@@ -198,23 +198,23 @@ fn ser_de_posix() {
     assert_eq!(valid, ser)
 }
 
-// #[derive(serde::Serialize, serde::Deserialize)]
-// struct BashExample {
-//     unit: (),
-//     option_none: Option<()>,
-//     integer: u64,
-//     float: f64,
-//     string: String,
-//     numbers: Vec<u8>,
-//     strings: Vec<String>,
-// }
+#[derive(serde::Serialize, serde::Deserialize)]
+struct BashExample {
+    unit: (),
+    option_none: Option<()>,
+    integer: u64,
+    float: f64,
+    string: String,
+    numbers: Vec<u8>,
+    strings: Vec<String>,
+}
 
-// #[test]
-// fn ser_de_bash() {
-//     let original = "unit=Unit option_none=None integer=256 float=3.141592653589793 string=Example numbers=(10 5 64) strings=('\"Non Nested\"' String 'Are working' ''\\''¯\\_(ツ)_/¯'\\''')";
+#[test]
+fn ser_de_bash() {
+    let original = "#unit=Unit\n option_none=None integer=256 float=3.141592653589793 string=Example numbers=(10 5 64) strings=('\"Non Nested\"' String 'Are working' ''\\''¯\\_(ツ)_/¯'\\''')";
 
-//     let de: BashExample = from_str(original, BashParser).unwrap();
-//     let ser = to_string(&de, BashCompactFormatter).unwrap();
+    let de: BashExample = from_str(original, BashParser).unwrap();
+    let ser = to_string(&de, BashCompactFormatter).unwrap();
 
-//     assert_eq!(original, ser)
-// }
+    assert_eq!(original, ser)
+}

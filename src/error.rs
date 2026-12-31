@@ -86,6 +86,10 @@ pub enum DeError {
     /// Key contained a character outside `[A-Za-z0-9_]`.
     InvalidKey,
     MissingEqualSeparator,
+    ExpectedArrayStart,
+    UnterminatedArray,
+    UnreadArrayElements,
+    UnexpectedArrayToken,
     /// String contained a null byte (`\0`).
     NullByte,
     /// Value contains invalid UTF-8.
@@ -170,6 +174,18 @@ impl fmt::Display for DeError {
                 write!(f, "key contained a character outside `[A-Za-z0-9_]`")
             }
             DeError::MissingEqualSeparator => {
+                write!(f, "TODO!")
+            }
+            DeError::ExpectedArrayStart => {
+                write!(f, "TODO!")
+            }
+            DeError::UnterminatedArray => {
+                write!(f, "TODO!")
+            }
+            DeError::UnreadArrayElements => {
+                write!(f, "TODO!")
+            }
+            DeError::UnexpectedArrayToken => {
                 write!(f, "TODO!")
             }
             DeError::NullByte => {
