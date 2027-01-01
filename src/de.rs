@@ -1,9 +1,9 @@
 #[cfg(feature = "alloc")]
 use alloc::{borrow::Cow, vec::Vec};
-use core::fmt::Debug;
+use core::{fmt::Debug, marker::PhantomData};
 
 use serde::de::{
-    self, Deserialize, DeserializeSeed, MapAccess, SeqAccess, value::BytesDeserializer,
+    self, Deserialize, DeserializeSeed, IgnoredAny, MapAccess, SeqAccess, value::BytesDeserializer,
 };
 
 use crate::{error::DeError, std::str::from_utf8};
@@ -246,8 +246,9 @@ where
 
         P::start_seq(self.de)?;
         let value = visitor.visit_seq(&mut *self)?;
-        P::end_seq(self.de)?;
-
+        if self.de.in_array && P::parse_seq_element(self.de, PhantomData::<IgnoredAny>)?.is_some() {
+            return Err(DeError::UnreadArrayElements);
+        }
         Ok(value)
     }
 
@@ -255,7 +256,7 @@ where
     where
         V: de::Visitor<'de>,
     {
-        todo!();
+        self.deserialize_seq(visitor)
     }
 
     fn deserialize_tuple_struct<V>(
@@ -267,7 +268,7 @@ where
     where
         V: de::Visitor<'de>,
     {
-        todo!();
+        self.deserialize_seq(visitor)
     }
 
     fn deserialize_map<V>(self, _: V) -> Result<V::Value, Self::Error>
@@ -722,13 +723,6 @@ pub trait Parser: Debug + Copy + Clone {
         Err(DeError::UnsupportedDeserialization)
     }
 
-    fn end_seq<'a, P>(_de: &mut Deserializer<'a, P>) -> Result<(), DeError>
-    where
-        P: Parser,
-    {
-        Err(DeError::UnsupportedDeserialization)
-    }
-
     #[inline]
     fn true_repr(&self) -> &'static [u8] {
         b"true"
@@ -1049,42 +1043,6 @@ impl BashParser {
             b' ' | b'\t' | b'\n' | b'|' | b'&' | b';' | b'(' | b')' | b'<' | b'>'
         )
     }
-
-    #[cfg(feature = "alloc")]
-    fn skip_non_seq_values<P: Parser>(de: &mut Deserializer<'_, P>) -> Result<(), DeError> {
-        loop {
-            match &de.input[de.pos..] {
-                [b' ' | b'\t' | b'\n', ..] => {
-                    de.pos += 1;
-                }
-                [b'\\', b'\n', ..] => {
-                    de.pos += 2;
-                }
-                [b'#', rest @ ..] => {
-                    let len = rest.iter().position(|&c| c == b'\n').unwrap_or(rest.len());
-
-                    if rest[..len].contains(&b'\0') {
-                        return Err(DeError::NullByte);
-                    }
-
-                    de.pos += 1 + len;
-                }
-                _ => return Ok(()),
-            }
-        }
-    }
-
-    #[cfg(feature = "alloc")]
-    fn consume_seq_end<P: Parser>(de: &mut Deserializer<'_, P>) -> Result<(), DeError> {
-        de.pos += 1;
-        de.in_array = false;
-
-        match de.input.get(de.pos) {
-            Some(&b'\0') => Err(DeError::NullByte),
-            Some(&c) if !de.parser.is_pair_separator(c) => Err(DeError::UnexpectedArrayToken),
-            _ => Ok(()),
-        }
-    }
 }
 
 impl Parser for BashParser {
@@ -1157,36 +1115,44 @@ impl Parser for BashParser {
         T: DeserializeSeed<'a>,
         P: Parser,
     {
-        Self::skip_non_seq_values(de)?;
+        loop {
+            match &de.input[de.pos..] {
+                [] => return Err(DeError::UnterminatedArray),
+                [b' ' | b'\t' | b'\n', ..] => de.pos += 1,
+                [b'\\', b'\n', ..] => de.pos += 2,
+                [b'#', rest @ ..] => {
+                    let mut len = rest.len();
+                    for (i, c) in rest.iter().enumerate() {
+                        match c {
+                            b'\n' => {
+                                len = i;
+                                break;
+                            }
+                            b'\0' => return Err(DeError::NullByte),
+                            _ => (),
+                        }
+                    }
 
-        match de.input.get(de.pos) {
-            None => Err(DeError::UnterminatedArray),
-            Some(b')') => {
-                Self::consume_seq_end(de)?;
-                Ok(None)
+                    de.pos += 1 + len;
+                }
+                [b')', ..] => {
+                    de.pos += 1;
+                    de.in_array = false;
+
+                    if de
+                        .input
+                        .get(de.pos)
+                        .is_some_and(|&c| !de.parser.is_pair_separator(c))
+                    {
+                        return Err(DeError::UnexpectedArrayToken);
+                    }
+                    return Ok(None);
+                }
+                [b'|' | b'&' | b';' | b'(' | b'<' | b'>', ..] => {
+                    return Err(DeError::UnexpectedArrayToken);
+                }
+                _ => return seed.deserialize(&mut ValueDeserializer { de }).map(Some),
             }
-            Some(b'|' | b'&' | b';' | b'(' | b'<' | b'>') => Err(DeError::UnexpectedArrayToken),
-            Some(b'\0') => Err(DeError::NullByte),
-            Some(_) => seed.deserialize(&mut ValueDeserializer { de }).map(Some),
-        }
-    }
-
-    fn end_seq<'a, P>(de: &mut Deserializer<'a, P>) -> Result<(), DeError>
-    where
-        P: Parser,
-    {
-        if !de.in_array {
-            return Ok(());
-        }
-
-        Self::skip_non_seq_values(de)?;
-
-        match de.input.get(de.pos).copied() {
-            Some(b')') => Self::consume_seq_end(de),
-            Some(b'|' | b'&' | b';' | b'(' | b'<' | b'>') => Err(DeError::UnexpectedArrayToken),
-            Some(b'\0') => Err(DeError::NullByte),
-            Some(_) => Err(DeError::UnreadArrayElements),
-            None => Err(DeError::UnterminatedArray),
         }
     }
 }
