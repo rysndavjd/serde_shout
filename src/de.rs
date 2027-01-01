@@ -142,10 +142,11 @@ where
         let val = P::parse_value(self.de)?;
         #[allow(clippy::needless_borrow)]
         let utf8 = from_utf8(&val).map_err(|_| DeError::InvalidUtf8)?;
-        if utf8.len() != 1 {
-            return Err(DeError::ValueNotChar);
+        let mut chars = utf8.chars();
+        match (chars.next(), chars.next()) {
+            (Some(c), None) => visitor.visit_char(c),
+            _ => Err(DeError::ValueNotChar),
         }
-        visitor.visit_str(utf8)
     }
 
     fn deserialize_str<V>(self, visitor: V) -> Result<V::Value, Self::Error>
@@ -193,6 +194,10 @@ where
     where
         V: de::Visitor<'de>,
     {
+        // Need figure a better way to do this.
+        if self.de.input.get(self.de.pos) == Some(&b'(') {
+            return visitor.visit_some(self);
+        }
         let start = self.de.pos;
         let val = P::parse_value(self.de)?;
         if val == self.de.parser.none_repr() {
@@ -241,7 +246,7 @@ where
         V: de::Visitor<'de>,
     {
         if self.de.in_array {
-            return Err(DeError::ParserError);
+            return Err(DeError::NestedArray);
         }
 
         P::start_seq(self.de)?;
@@ -313,6 +318,10 @@ where
     where
         V: de::Visitor<'de>,
     {
+        // Need figure a better way to do this.
+        if self.de.input.get(self.de.pos) == Some(&b'(') {
+            return self.deserialize_seq(visitor);
+        }
         P::parse_value(self.de)?;
         visitor.visit_unit()
     }
@@ -680,7 +689,7 @@ where
 pub trait Parser: Debug + Copy + Clone {
     #[inline]
     fn is_pair_separator(&self, c: u8) -> bool {
-        c.is_ascii_whitespace()
+        matches!(c, b' ' | b'\t' | b'\n' | b';')
     }
 
     #[cfg(not(feature = "alloc"))]
@@ -809,7 +818,7 @@ fn parse_simple<P: Parser>(rest: &[u8], parser: &P) -> Result<usize, DeError> {
     Ok(val_len)
 }
 
-/// Parses `key=value` pairs separated by [ASCII whitespace](u8::is_ascii_whitespace).
+/// Parses `key=value` pairs separated by ` `, `\t`, `\n` and `;`.
 ///
 /// # Keys
 /// - Must not be empty.
@@ -818,11 +827,6 @@ fn parse_simple<P: Parser>(rest: &[u8], parser: &P) -> Result<usize, DeError> {
 ///
 /// # Values
 /// - May contain only `A-Z`, `a-z`, `0-9`, `-`, `_`, `/`, `:`, or `.`.
-///
-/// # Limitations
-/// Input is split on [ASCII whitespace](u8::is_ascii_whitespace), so a value
-/// cannot contain spaces. For `key1=value and stuff`, `key1` will contain only
-/// `value`. The rest, `and stuff` may be silently ignored.
 #[derive(Debug, Copy, Clone, Default, Hash)]
 pub struct SimpleParser;
 
@@ -954,7 +958,7 @@ where
                     val_len += 2;
                     continue;
                 }
-                None => return Err(DeError::ValueDanglingEscape),
+                None => return Err(DeError::DanglingEscape),
             }
         }
 
@@ -994,8 +998,8 @@ where
     }
 
     match state {
-        State::SingleQuoted => return Err(DeError::ValueUnterminatedSingleQuote),
-        State::DoubleQuoted => return Err(DeError::ValueUnterminatedDoubleQuote),
+        State::SingleQuoted => return Err(DeError::UnterminatedSingleQuote),
+        State::DoubleQuoted => return Err(DeError::UnterminatedDoubleQuote),
         State::Unquoted => (),
     }
 

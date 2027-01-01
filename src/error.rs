@@ -55,41 +55,66 @@ impl fmt::Display for SerError {
     }
 }
 
-/// Errors that can occur while serializing data.
+/// Errors that can occur while deserializing data.
 #[non_exhaustive]
 #[derive(Debug, Clone, Eq, PartialEq, Ord, PartialOrd)]
 pub enum DeError {
     /// Deserialization method used is not supported.
     UnsupportedDeserialization,
-    ValueDanglingEscape,
-    ValueUnterminatedSingleQuote,
-    ValueUnterminatedDoubleQuote,
-    ValueUnterminatedSequence,
+    /// Input ended right after an escaping `\`.
+    DanglingEscape,
+    /// A single-quoted string has no closing `'`.
+    UnterminatedSingleQuote,
+    /// A double-quoted string has no closing `"`.
+    UnterminatedDoubleQuote,
+    /// A sequence has no closing delimiter.
+    UnterminatedSequence,
+    /// Value does not match the unit representation.
     ValueNotUnit,
+    /// Value matches neither boolean representation.
     ValueNotBoolean,
+    /// Value could not be parsed as `i8`.
     ValueNotI8,
+    /// Value could not be parsed as `i16`.
     ValueNotI16,
+    /// Value could not be parsed as `i32`.
     ValueNotI32,
+    /// Value could not be parsed as `i64`.
     ValueNotI64,
+    /// Value could not be parsed as `u8`.
     ValueNotU8,
+    /// Value could not be parsed as `u16`.
     ValueNotU16,
+    /// Value could not be parsed as `u32`.
     ValueNotU32,
+    /// Value could not be parsed as `u64`.
     ValueNotU64,
+    /// Value could not be parsed as `f32`.
     ValueNotF32,
+    /// Value could not be parsed as `f64`.
     ValueNotF64,
+    /// Value is not a single `char`.
     ValueNotChar,
+    /// String is empty.
     EmptyString,
-    // Key is empty.
+    /// Key is empty.
     EmptyKey,
     /// Key started with `[0-9]`.
     KeyStartsWithDigit,
     /// Key contained a character outside `[A-Za-z0-9_]`.
     InvalidKey,
+    /// Key is not followed by `=`.
     MissingEqualSeparator,
+    /// A sequence was expected, but the value does not start with `(`.
     ExpectedArrayStart,
+    /// Input ended before the closing `)` of an array.
     UnterminatedArray,
+    /// Array has more elements than the target type reads.
     UnreadArrayElements,
+    /// Array syntax or a metacharacter appeared where it is not allowed.
     UnexpectedArrayToken,
+    /// An array was requested while already inside an array.
+    NestedArray,
     /// String contained a null byte (`\0`).
     NullByte,
     /// Value contains invalid UTF-8.
@@ -102,7 +127,7 @@ pub enum DeError {
     #[cfg(not(feature = "alloc"))]
     /// Allocation is required to deserialize the given value.
     AllocationRequired,
-    /// Custom message produced through [`serde::ser::Error::custom`].
+    /// Custom message produced through [`serde::de::Error::custom`].
     Custom(CustomMsg),
 }
 
@@ -112,81 +137,84 @@ impl fmt::Display for DeError {
             DeError::UnsupportedDeserialization => {
                 write!(f, "deserialization method used is not supported")
             }
-            DeError::ValueDanglingEscape => {
-                write!(f, "TODO!")
+            DeError::DanglingEscape => {
+                write!(f, "input ended after an escaping backslash")
             }
-            DeError::ValueUnterminatedSingleQuote => {
-                write!(f, "TODO!")
+            DeError::UnterminatedSingleQuote => {
+                write!(f, "unterminated single quoted string")
             }
-            DeError::ValueUnterminatedDoubleQuote => {
-                write!(f, "TODO!")
+            DeError::UnterminatedDoubleQuote => {
+                write!(f, "unterminated double quoted string")
             }
-            DeError::ValueUnterminatedSequence => {
-                write!(f, "TODO!")
+            DeError::UnterminatedSequence => {
+                write!(f, "unterminated sequence")
             }
             DeError::ValueNotUnit => {
-                write!(f, "TODO!")
+                write!(f, "value does not match the unit representation")
             }
             DeError::ValueNotBoolean => {
-                write!(f, "TODO!")
+                write!(f, "value is not a boolean")
             }
             DeError::ValueNotI8 => {
-                write!(f, "TODO!")
+                write!(f, "value is not a valid `i8`")
             }
             DeError::ValueNotI16 => {
-                write!(f, "TODO!")
+                write!(f, "value is not a valid `i16`")
             }
             DeError::ValueNotI32 => {
-                write!(f, "TODO!")
+                write!(f, "value is not a valid `i32`")
             }
             DeError::ValueNotI64 => {
-                write!(f, "TODO!")
+                write!(f, "value is not a valid `i64`")
             }
             DeError::ValueNotU8 => {
-                write!(f, "TODO!")
+                write!(f, "value is not a valid `u8`")
             }
             DeError::ValueNotU16 => {
-                write!(f, "TODO!")
+                write!(f, "value is not a valid `u16`")
             }
             DeError::ValueNotU32 => {
-                write!(f, "TODO!")
+                write!(f, "value is not a valid `u32`")
             }
             DeError::ValueNotU64 => {
-                write!(f, "TODO!")
+                write!(f, "value is not a valid `u64`")
             }
             DeError::ValueNotF32 => {
-                write!(f, "TODO!")
+                write!(f, "value is not a valid `f32`")
             }
             DeError::ValueNotF64 => {
-                write!(f, "TODO!")
+                write!(f, "value is not a valid `f64`")
             }
             DeError::ValueNotChar => {
-                write!(f, "TODO!")
+                write!(f, "value is not a single `char`")
             }
             DeError::EmptyString => {
-                write!(f, "TODO!")
+                write!(f, "string is empty")
             }
             DeError::EmptyKey => {
-                write!(f, "TODO!")
+                write!(f, "key is empty")
             }
             DeError::KeyStartsWithDigit => write!(f, "key started with an ASCII digit"),
             DeError::InvalidKey => {
                 write!(f, "key contained a character outside `[A-Za-z0-9_]`")
             }
             DeError::MissingEqualSeparator => {
-                write!(f, "TODO!")
+                write!(f, "key is not followed by `=`")
             }
             DeError::ExpectedArrayStart => {
-                write!(f, "TODO!")
+                write!(f, "expected `(` at the start of an array")
             }
             DeError::UnterminatedArray => {
-                write!(f, "TODO!")
+                write!(f, "array is missing its closing `)`")
             }
             DeError::UnreadArrayElements => {
-                write!(f, "TODO!")
+                write!(f, "array has more elements than expected")
             }
             DeError::UnexpectedArrayToken => {
-                write!(f, "TODO!")
+                write!(f, "unexpected token in or around an array")
+            }
+            DeError::NestedArray => {
+                write!(f, "nested arrays are not supported")
             }
             DeError::NullByte => {
                 write!(f, "string contained a null byte (`\\0`)")
@@ -198,7 +226,7 @@ impl fmt::Display for DeError {
                 write!(f, "the underlying writer returned an IO error")
             }
             DeError::ParserError => {
-                write!(f, "Parser used had an error.")
+                write!(f, "parser error")
             }
             #[cfg(not(feature = "alloc"))]
             DeError::AllocationRequired => {
