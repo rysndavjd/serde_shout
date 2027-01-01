@@ -5,6 +5,7 @@ use alloc::{string::String, vec::Vec};
 
 use crate::*;
 
+#[cfg(feature = "ser")]
 fn key<F: Formatter>(k: &str, formatter: F) -> Result<String, SerError> {
     let mut map = BTreeMap::new();
     map.insert(k, "Value");
@@ -13,6 +14,7 @@ fn key<F: Formatter>(k: &str, formatter: F) -> Result<String, SerError> {
     Ok(buf)
 }
 
+#[cfg(feature = "ser")]
 #[test]
 fn key_valid() {
     assert_eq!(
@@ -94,6 +96,7 @@ fn key_valid() {
     );
 }
 
+#[cfg(feature = "ser")]
 #[test]
 fn key_invalid() {
     assert_eq!(key("", PosixCompactFormatter), Err(SerError::EmptyKey));
@@ -181,6 +184,7 @@ fn key_invalid() {
     assert_eq!(key("a=b", ExportPrettyFormatter), Err(SerError::InvalidKey));
 }
 
+#[cfg(all(feature = "de", feature = "ser"))]
 #[derive(serde::Deserialize, serde::Serialize)]
 struct Example {
     unit: (),
@@ -190,6 +194,7 @@ struct Example {
     string: String,
 }
 
+#[cfg(all(feature = "de", feature = "ser"))]
 #[test]
 fn ser_de_posix() {
     let valid = "unit=Unit option_none=None integer=256 float=3.141592653589793 string=Example";
@@ -202,7 +207,7 @@ fn ser_de_posix() {
     assert_eq!(valid, buf)
 }
 
-#[cfg(feature = "alloc")]
+#[cfg(all(feature = "alloc", feature = "de", feature = "ser"))]
 #[test]
 fn ser_de_posix_alloc() {
     let valid = "unit=Unit option_none=None integer=256 float=3.141592653589793 string=Example";
@@ -215,6 +220,7 @@ fn ser_de_posix_alloc() {
     assert_eq!(valid, buf)
 }
 
+#[cfg(all(feature = "de", feature = "ser"))]
 #[test]
 fn ser_de_bash() {
     let valid = "unit=Unit option_none=None integer=256 float=3.141592653589793 string=Example";
@@ -227,7 +233,7 @@ fn ser_de_bash() {
     assert_eq!(valid, buf)
 }
 
-#[cfg(feature = "alloc")]
+#[cfg(all(feature = "alloc", feature = "de", feature = "ser"))]
 #[derive(serde::Serialize, serde::Deserialize)]
 struct BashArrayExample {
     unit: (),
@@ -240,7 +246,7 @@ struct BashArrayExample {
     array: [u8; 4],
 }
 
-#[cfg(feature = "alloc")]
+#[cfg(all(feature = "alloc", feature = "de", feature = "ser"))]
 #[test]
 fn ser_de_bash_alloc() {
     let valid = "unit=Unit option_none=None integer=256 float=3.141592653589793 string=Example numbers=(10 5 64) strings=('\"Non Nested\"' String 'Are working' ''\\''¯\\_(ツ)_/¯'\\''') array=(1 2 3 4)";

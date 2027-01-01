@@ -870,7 +870,7 @@ where
                     val_len += 2;
                     continue;
                 }
-                None => return Err(DeError::ValueDanglingEscape),
+                None => return Err(DeError::DanglingEscape),
             }
         }
 
@@ -902,8 +902,8 @@ where
     }
 
     match state {
-        State::SingleQuoted => return Err(DeError::ValueUnterminatedSingleQuote),
-        State::DoubleQuoted => return Err(DeError::ValueUnterminatedDoubleQuote),
+        State::SingleQuoted => return Err(DeError::UnterminatedSingleQuote),
+        State::DoubleQuoted => return Err(DeError::UnterminatedDoubleQuote),
         State::Unquoted => (),
     }
 

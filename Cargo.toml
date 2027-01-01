@@ -6,8 +6,15 @@ repository = "https://github.com/rysndavjd/serde_dotenv"
 license = "MIT OR Apache-2.0"
 
 [dependencies]
-embedded-io = { version = "0.7.1", default-features = false, optional = true }
-lexical-core = { version = "1.0.6", default-features = false, features = ["parse-floats", "parse-integers", "write-floats", "write-integers"] }
+embedded-io = { version = "0.7.1", default-features = false, features = [
+    "alloc",
+], optional = true }
+lexical-core = { version = "1.0.6", default-features = false, features = [
+    "parse-floats",
+    "parse-integers",
+    "write-floats",
+    "write-integers",
+] }
 serde = { version = "1.0.228", default-features = false, features = ["derive"] }
 # syn = { version = "3.0.10", default-features = false, features = ["derive"] }
 
