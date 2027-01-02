@@ -2,13 +2,11 @@
 name = "serde_shout"
 version = "0.1.0"
 edition = "2024"
-repository = "https://github.com/rysndavjd/serde_dotenv"
+repository = "https://github.com/rysndavjd/serde_shout"
 license = "MIT OR Apache-2.0"
 
 [dependencies]
-embedded-io = { version = "0.7.1", default-features = false, features = [
-    "alloc",
-], optional = true }
+embedded-io = { version = "0.7.1", default-features = false, optional = true }
 lexical-core = { version = "1.0.6", default-features = false, features = [
     "parse-floats",
     "parse-integers",

@@ -1207,7 +1207,10 @@ impl Formatter for ExportPrettyFormatter {
 ///     code: 1,
 /// };
 ///
-/// to_writer(stdout(), &error, PosixPrettyFormatter);
+/// let mut buf = [0u8; 64];
+/// to_writer(buf.as_mut_slice(), &error, PosixPrettyFormatter);
+///
+/// assert!(buf.starts_with(b"fn_name=to_string\ncode=1\n"));
 /// ```
 pub fn to_writer<W, T, F>(writer: W, value: &T, formatter: F) -> Result<(), SerError>
 where

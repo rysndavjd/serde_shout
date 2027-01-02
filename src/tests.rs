@@ -5,13 +5,20 @@ use alloc::{string::String, vec::Vec};
 
 use crate::*;
 
+// We have to do this as when `alloc` is disabled `embedded-io` doesnt implement
+// `write` trait for `Vec` so a static buffer is used to get around this.
+fn buf_to_string(buf: &[u8]) -> String {
+    let nil = buf.iter().position(|b| *b == b'\0').unwrap_or(buf.len());
+    String::from_utf8(buf[..nil].to_vec()).unwrap()
+}
+
 #[cfg(feature = "ser")]
 fn key<F: Formatter>(k: &str, formatter: F) -> Result<String, SerError> {
     let mut map = BTreeMap::new();
     map.insert(k, "Value");
-    let mut buf = String::new();
-    to_writer(unsafe { buf.as_mut_vec() }, &map, formatter)?;
-    Ok(buf)
+    let mut buf = [0u8; 64];
+    to_writer(buf.as_mut_slice(), &map, formatter)?;
+    Ok(buf_to_string(&buf))
 }
 
 #[cfg(feature = "ser")]
@@ -201,10 +208,10 @@ fn ser_de_posix() {
     let original = "#Unit variable kinda useless\n unit=Unit option_none=None # A integer\n integer=256 # Pie \nfloat=3.141592653589793 string=Example";
 
     let de: Example = from_str(original, PosixParser).unwrap();
-    let mut buf = String::new();
-    to_writer(unsafe { buf.as_mut_vec() }, &de, PosixCompactFormatter).unwrap();
+    let mut buf = [0u8; 128];
+    to_writer(buf.as_mut_slice(), &de, PosixCompactFormatter).unwrap();
 
-    assert_eq!(valid, buf)
+    assert_eq!(valid, buf_to_string(&buf))
 }
 
 #[cfg(all(feature = "alloc", feature = "de", feature = "ser"))]
@@ -227,10 +234,10 @@ fn ser_de_bash() {
     let original = "#Unit variable kinda useless\n unit=Unit option_none=None # A integer\n integer=256 # Pie \nfloat=3.141592653589793 string=Example";
 
     let de: Example = from_str(original, BashParser).unwrap();
-    let mut buf = String::new();
-    to_writer(unsafe { buf.as_mut_vec() }, &de, BashCompactFormatter).unwrap();
+    let mut buf = [0u8; 128];
+    to_writer(buf.as_mut_slice(), &de, BashCompactFormatter).unwrap();
 
-    assert_eq!(valid, buf)
+    assert_eq!(valid, buf_to_string(&buf))
 }
 
 #[cfg(all(feature = "alloc", feature = "de", feature = "ser"))]
